@@ -129,7 +129,9 @@ module in_frame(h) {
 
 module infinity_cube() {
     difference() {
-        for (i = [0:3], j = [0:1]) translate(cube_at(i, j)) chamfered_cube();
+        union() {
+            for (i = [0:3], j = [0:1]) translate(cube_at(i, j)) chamfered_cube();
+        }
         for (h = hinges) in_frame(h) channel();
     }
     for (h = hinges)
