@@ -2,7 +2,8 @@
 
 usage: python3 tests/test_cube.py [OPENSCAD]
 
-At each size it checks the whole cube's pieces and size, then, through
+At each size it checks the whole cube's pieces and size, with and without
+lazy-union, then, through
 tests/probe.scad, that every link is free in its channel (no contact with the
 cubes or pins), that no two links touch, and that all 32 pins reach into
 their links, and that a hinge folds freely to 90 degrees and no further,
@@ -46,8 +47,9 @@ def solids_and_size(path):
     return len({find(v) for v in parent}), size
 
 
-def render(openscad, scad, out, defines):
+def render(openscad, scad, out, defines, features=()):
     cmd = [openscad, "--hardwarnings", "--export-format", "binstl", "-o", out, "-D", "$fn=48"]
+    cmd += [f"--enable={f}" for f in features]
     for name, value in defines.items():
         cmd += ["-D", f"{name}={value}"]
     result = subprocess.run(cmd + [scad], capture_output=True, text=True)
@@ -72,13 +74,16 @@ def main():
         stl = os.path.join(tmp, "case.stl")
         for s in SIZES:
             # The whole cube: the 4 bottom links float free on their pins, and
-            # the supports join each other pair of cubes through its link.
-            result = render(openscad, CUBE, stl, {"size": s})
-            n, got = solids_and_size(stl) if result.returncode == 0 else (0, [0, 0, 0])
-            want = [4 * s + 3, 2 * s + 1, s]
-            report(f"size {s}: 8 pieces, {want[0]} x {want[1]} x {want[2]} mm",
-                   n == 8 and all(abs(a - b) <= 0.01 for a, b in zip(got, want)),
-                   f"{n} pieces, " + " x ".join(f"{v:.2f}" for v in got) + " mm")
+            # the supports join each other pair of cubes through its link. The
+            # site's live customizer renders with lazy-union, so check that too.
+            for features in ((), ("lazy-union",)):
+                result = render(openscad, CUBE, stl, {"size": s}, features)
+                n, got = solids_and_size(stl) if result.returncode == 0 else (0, [0, 0, 0])
+                want = [4 * s + 3, 2 * s + 1, s]
+                mode = " (lazy-union)" if features else ""
+                report(f"size {s}{mode}: 8 pieces, {want[0]} x {want[1]} x {want[2]} mm",
+                       n == 8 and all(abs(a - b) <= 0.01 for a, b in zip(got, want)),
+                       f"{n} pieces, " + " x ".join(f"{v:.2f}" for v in got) + " mm")
 
             result = render(openscad, PROBE, stl, {"size": s, "CHECK": '"links_vs_body"'})
             free = "empty" in result.stderr.lower()
